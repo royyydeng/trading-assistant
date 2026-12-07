@@ -247,7 +247,7 @@
   <div class="params-page">
     <div class="params-title">所有策略參數</div>
     <div class="params-table-wrap">
-      <table id="params-table">
+      <table>
         <thead>
           <tr>
             <th>策略名稱</th>
@@ -255,6 +255,7 @@
             <th>停損點</th>
             <th>停利點</th>
             <th>保本點</th>
+            <th>截止時間</th>
           </tr>
         </thead>
         <tbody id="params-tbody"></tbody>
@@ -264,19 +265,20 @@
 </div>
 
 <script>
+// ════════════════════════════════════════
+//  策略資料庫（與 FIXED_STRATEGY_PARAMETERS 同步）
+// ════════════════════════════════════════
 const STRATEGIES = [
-  { id: 's1',   name: '(P)backtestS1',   dir: 'long',  breakEven: 20, stopLoss: 150, takeProfit: 40  },
-  { id: 's20e', name: '(P)backtestS20E', dir: 'long',  breakEven: 15, stopLoss: 150, takeProfit: 35  },
-  { id: 's3',   name: '(P)backtestS3',   dir: 'long',  breakEven: 10, stopLoss: 150, takeProfit: 20  },
-  { id: 's5e',  name: '(P)backtestS5E',  dir: 'long',  breakEven: 30, stopLoss: 200, takeProfit: 50  },
-  { id: 's6f',  name: '(P)backtestS6F',  dir: 'long',  breakEven: 25, stopLoss: 150, takeProfit: 35  },
-  { id: 's9',   name: '(P)backtestS9',   dir: 'short', breakEven: 5,  stopLoss: 150, takeProfit: 100 },
-  { id: 's10b', name: '(P)backtestS10B', dir: 'long',  breakEven: 25, stopLoss: 150, takeProfit: 75  },
-  { id: 's11',  name: '(P)backtestS11',  dir: 'short', breakEven: 20, stopLoss: 150, takeProfit: 30  },
-  { id: 's12d', name: '(P)backtestS12D', dir: 'long',  breakEven: 30, stopLoss: 150, takeProfit: 85  },
-  { id: 's17k', name: '(P)backtestS17K', dir: 'short', breakEven: 30, stopLoss: 150, takeProfit: 35  },
-  { id: 's28d', name: '(P)backtestS28D', dir: 'long',  breakEven: 30, stopLoss: 150, takeProfit: 90  },
-  { id: 's32f', name: '(P)backtestS32F', dir: 'short', breakEven: 30, stopLoss: 150, takeProfit: 95  },
+  { id: 's1',   name: '(P)backtestS1',   dir: 'long',  breakEven: 20,  stopLoss: 150, takeProfit: 40,  cutOff: '11:35' },
+  { id: 's6f',  name: '(P)backtestS6F',  dir: 'long',  breakEven: 25,  stopLoss: 150, takeProfit: 35,  cutOff: '11:35' },
+  { id: 's9',   name: '(P)backtestS9',   dir: 'short', breakEven: 5,   stopLoss: 150, takeProfit: 150, cutOff: '11:35' },
+  { id: 's10b', name: '(P)backtestS10B', dir: 'long',  breakEven: 100, stopLoss: 150, takeProfit: 120, cutOff: '11:35' },
+  { id: 's11',  name: '(P)backtestS11',  dir: 'short', breakEven: 20,  stopLoss: 150, takeProfit: 30,  cutOff: '11:35' },
+  { id: 's12d', name: '(P)backtestS12D', dir: 'long',  breakEven: 30,  stopLoss: 150, takeProfit: 85,  cutOff: '11:35' },
+  { id: 's17l', name: '(P)backtestS17L', dir: 'short', breakEven: 30,  stopLoss: 150, takeProfit: 35,  cutOff: '11:35' },
+  { id: 's20g', name: '(P)backtestS20G', dir: 'long',  breakEven: 15,  stopLoss: 150, takeProfit: 35,  cutOff: '11:35' },
+  { id: 's28d', name: '(P)backtestS28D', dir: 'long',  breakEven: 60,  stopLoss: 150, takeProfit: 150, cutOff: '11:35' },
+  { id: 's32f', name: '(P)backtestS32F', dir: 'short', breakEven: 50,  stopLoss: 150, takeProfit: 95,  cutOff: '11:25' },
 ];
 
 function switchTab(tab) {
@@ -287,14 +289,12 @@ function switchTab(tab) {
   document.getElementById('page-params').classList.toggle('visible', tab === 'params');
 }
 
-function calcPrices(strategy, entry) {
+function calcPrices(s, entry) {
   const e = parseFloat(entry);
   if (isNaN(e)) return null;
-  if (strategy.dir === 'long') {
-    return { loss: e - strategy.stopLoss, even: e + strategy.breakEven, profit: e + strategy.takeProfit };
-  } else {
-    return { loss: e + strategy.stopLoss, even: e - strategy.breakEven, profit: e - strategy.takeProfit };
-  }
+  return s.dir === 'long'
+    ? { loss: e - s.stopLoss, even: e + s.breakEven, profit: e + s.takeProfit }
+    : { loss: e + s.stopLoss, even: e - s.breakEven, profit: e - s.takeProfit };
 }
 
 const state = {};
@@ -341,7 +341,6 @@ function cardHTML(s) {
   const isLong = s.dir === 'long';
   const prices = st.active ? calcPrices(s, st.entry) : null;
   const activeClass = st.active ? (isLong ? 'active-long' : 'active-short') : '';
-  const entryLabel = isLong ? '買進點位' : '賣出點位';
   return `
   <div class="card ${activeClass}${prices ? ' has-result' : ''}" id="card-${s.id}">
     <div class="card-top">
@@ -352,10 +351,11 @@ function cardHTML(s) {
       <div class="param-item">停損 <span class="param-val">${s.stopLoss}</span></div>
       <div class="param-item">停利 <span class="param-val">${s.takeProfit}</span></div>
       <div class="param-item">保本 <span class="param-val">${s.breakEven}</span></div>
+      <div class="param-item">截止 <span class="param-val">${s.cutOff}</span></div>
     </div>
     <div class="hint">點擊啟用</div>
     <div class="entry-row">
-      <div class="entry-label">${entryLabel}</div>
+      <div class="entry-label">${isLong ? '買進點位' : '賣出點位'}</div>
       <input class="entry-input" id="input-${s.id}" type="number" inputmode="decimal" placeholder="輸入點位" value="${st.entry}" />
       <button class="clear-btn" id="clear-${s.id}">✕</button>
     </div>
@@ -395,6 +395,7 @@ function renderParamsTable() {
       <td class="td-loss">${s.stopLoss}</td>
       <td class="td-profit">${s.takeProfit}</td>
       <td class="td-even">${s.breakEven}</td>
+      <td style="color:var(--subtext);font-size:12px;">${s.cutOff}</td>
     </tr>`;
   }).join('');
 }
